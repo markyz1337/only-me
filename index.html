@@ -1966,6 +1966,7 @@ function openRecentlyPlayedModal(){
   pauseBackgroundAnimations();
 }
 function closeRecentlyPlayedModal(){
+  stopRpSpecialAudio();
   document.getElementById('rpModal').classList.remove('open');
   unlockBodyScroll();
   resumeBackgroundAnimations();
@@ -2026,7 +2027,45 @@ function renderTvRecentList(){
 
 
 
-const RP_DISPLAY_LIMIT =40;
+const RP_DISPLAY_LIMIT = 40;
+
+const RP_SPECIAL = {
+  station: 'Hope',
+  title: '\u00cenainte s\u0103 ne fi n\u0103scut',
+  img: 'https://pub-b2074a6250b94e72a2f56ff71f7dbc94.r2.dev/gifs/photo_20260614_105108_6o.gif',
+  audio: 'https://raw.githubusercontent.com/markyz1337/only-me/refs/heads/main/hope.mp3',
+  time: '27.01.2026 | 17:53',
+  copy: 'te iubesc, houp'
+};
+
+let rpSpecialAudio = null;
+let rpSpecialPlaying = false;
+
+function rerenderRpModal(){
+  const inp = document.getElementById('rpSearchInput');
+  renderRpModalList(inp ? inp.value : '');
+}
+
+function toggleRpSpecialAudio(){
+  if(!rpSpecialAudio){
+    rpSpecialAudio = new Audio(RP_SPECIAL.audio);
+    rpSpecialAudio.addEventListener('play', ()=>{ rpSpecialPlaying = true; rerenderRpModal(); });
+    rpSpecialAudio.addEventListener('pause', ()=>{ rpSpecialPlaying = false; rerenderRpModal(); });
+    rpSpecialAudio.addEventListener('ended', ()=>{ rpSpecialPlaying = false; rerenderRpModal(); });
+  }
+  if(rpSpecialAudio.paused){
+    if(!audio.paused) audio.pause();
+    rpSpecialAudio.play().catch(()=>{});
+  }else{
+    rpSpecialAudio.pause();
+  }
+}
+
+function stopRpSpecialAudio(){
+  if(!rpSpecialAudio) return;
+  rpSpecialAudio.pause();
+  try{ rpSpecialAudio.currentTime = 0; }catch(e){}
+}
 
 function renderRpModalList(filterText){
   const list = document.getElementById('rpModalList');
@@ -2037,13 +2076,15 @@ function renderRpModalList(filterText){
     .filter(item => !q || (item.track_title||'').toLowerCase().includes(q))
     .slice(0, RP_DISPLAY_LIMIT);
 
-  if(!filtered.length){
-    list.innerHTML = `<div class="rp-empty-msg">${stationHistory.length ? 'Nicio piesă găsită.' : 'Încă nu există istoric pentru acest canal.'}</div>`;
+  const showSpecial = current.name === RP_SPECIAL.station
+    && (!q || RP_SPECIAL.title.toLowerCase().includes(q));
+
+  if(!filtered.length && !showSpecial){
+    list.innerHTML = `<div class="rp-empty-msg">${stationHistory.length ? 'Nicio pies\u0103 g\u0103sit\u0103.' : '\u00cenc\u0103 nu exist\u0103 istoric pentru acest canal.'}</div>`;
     return;
   }
 
-
-  list.innerHTML = filtered.map(item=>{
+  let html = filtered.map(item=>{
     const img = item.track_image || FALLBACK_IMG;
     const track = toTitleCase(item.track_title || '').replace(/</g,'&lt;');
     const time = formatRpTime(item.played_at);
@@ -2055,11 +2096,27 @@ function renderRpModalList(filterText){
         <div class="rp-row-track"><span class="rp-row-inner"><span class="rp-row-text">${track}</span><span class="rp-row-text rp-row-clone">${track}</span></span></div>
         <div class="rp-row-time">${time}</div>
       </div>
-      <button class="rp-row-search-btn" data-track="${encodeURIComponent(item.track_title||'')}" data-img="${encodeURIComponent(item.track_image||'')}" aria-label="Caută piesa">
+      <button class="rp-row-search-btn" data-track="${encodeURIComponent(item.track_title||'')}" data-img="${encodeURIComponent(item.track_image||'')}" aria-label="Caut\u0103 piesa">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><circle cx="10.5" cy="10.5" r="6.5"/><path d="M15.5 15.5L21 21"/></svg>
       </button>
     </div>`;
   }).join('');
+
+  if(showSpecial){
+    const playPath = rpSpecialPlaying ? 'M7 5h4v14H7zm6 0h4v14h-4z' : 'M8 5v14l11-7z';
+    html += `<div class="rp-row" data-copy="${encodeURIComponent(RP_SPECIAL.copy)}">
+      <img src="${RP_SPECIAL.img}" onerror="this.src='${FALLBACK_IMG}'" alt="">
+      <div class="rp-row-info">
+        <div class="rp-row-track"><span class="rp-row-inner"><span class="rp-row-text">${RP_SPECIAL.title}</span><span class="rp-row-text rp-row-clone">${RP_SPECIAL.title}</span></span></div>
+        <div class="rp-row-time">${RP_SPECIAL.time}</div>
+      </div>
+      <button class="rp-row-search-btn rp-row-play-btn" aria-label="Play">
+        <svg viewBox="0 0 24 24" fill="currentColor"><path d="${playPath}"/></svg>
+      </button>
+    </div>`;
+  }
+
+  list.innerHTML = html;
   requestAnimationFrame(setupRpRowMarquees);
 }
 
@@ -2085,6 +2142,12 @@ function setupRpRowMarquees(){
 function initRpModalEvents(){
   const list = document.getElementById('rpModalList');
   list.addEventListener('click', function(e){
+    const playBtn = e.target.closest('.rp-row-play-btn');
+    if(playBtn){
+      e.stopPropagation();
+      toggleRpSpecialAudio();
+      return;
+    }
     const btn = e.target.closest('.rp-row-search-btn');
     if(btn){
       e.stopPropagation();
